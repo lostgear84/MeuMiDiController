@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
     private StorageManager storage;
     private MidiService midiService;
     private Models.ThemePalette palette;
+    private Models.KeyboardProfile selectedKeyboard;
+    private boolean setupScreenVisible = false;
 
     private boolean splashVisible = false;
     private int selectedTheme = THEME_STANDARD_WHITE;
@@ -115,6 +117,7 @@ public class MainActivity extends Activity {
         pedalLeftKey = storage.getPedalLeftKey();
         pedalRightKey = storage.getPedalRightKey();
         pedalMode = storage.getPedalMode();
+        selectedKeyboard = Models.findKeyboardById(storage.getSelectedKeyboardId());
 
         applySelectedTheme();
         configureSystemBars();
@@ -123,6 +126,7 @@ public class MainActivity extends Activity {
         storage.loadSetlists(setlists, banks);
 
         midiService = new MidiService(this);
+        midiService.setKeyboardProfile(selectedKeyboard);
         midiService.setStatusListener(new MidiService.StatusListener() {
             @Override
             public void onMidiStatusChanged(String textPt, String textEn, boolean connected) {
@@ -575,7 +579,9 @@ public class MainActivity extends Activity {
     }
 
     private void redrawCurrentScreen() {
-        if (performanceMode) {
+        if (setupScreenVisible) {
+            buildKeyboardSetupScreen();
+        } else if (performanceMode) {
             buildPerformanceScreen();
         } else if (setlistMode) {
             buildSetlistScreen();
@@ -665,7 +671,7 @@ public class MainActivity extends Activity {
         View.OnClickListener startListener = v -> {
             if (!splashVisible) return;
             splashVisible = false;
-            buildMainScreen();
+            buildKeyboardSetupScreen();
         };
 
         root.setOnClickListener(startListener);
@@ -686,7 +692,6 @@ public class MainActivity extends Activity {
         content.setPadding(dp(16), dp(14), dp(16), dp(24));
         scroll.addView(content);
 
-        addThemeSelector(content);
         addEditorHeader(content);
         addMidiSection(content);
         addPerformanceBox(content);
@@ -740,7 +745,7 @@ public class MainActivity extends Activity {
         LinearLayout junoBlock = new LinearLayout(this);
         junoBlock.setOrientation(LinearLayout.VERTICAL);
 
-        TextView junoText = createPrimaryText("JUNO-D", 14, true);
+        TextView junoText = createPrimaryText(selectedKeyboard.shortBadge, 13, true);
         junoBlock.addView(junoText);
 
         TextView midiText = createSecondaryText("MIDI CONTROLLER", 7, true);
@@ -748,7 +753,11 @@ public class MainActivity extends Activity {
         midiText.setPadding(0, dp(2), 0, 0);
         junoBlock.addView(midiText);
 
-        topRow.addView(junoBlock);
+        topRow.addView(junoBlock, new LinearLayout.LayoutParams(0, -2, 1));
+        Button btnKb = createOutlineButton(tr("⇄ TECLADO", "⇄ KEYBOARD"));
+        btnKb.setTextSize(10);
+        btnKb.setOnClickListener(v -> buildKeyboardSetupScreen());
+        topRow.addView(btnKb, new LinearLayout.LayoutParams(-2, dp(34)));
         header.addView(topRow, marginParams(-1, -2, 0, 0, 0, dp(8)));
 
         TextView description = createSecondaryText(
@@ -2168,4 +2177,73 @@ public class MainActivity extends Activity {
         if (width > 0) d.setStroke(dp(width), stroke);
         return d;
     }
+
+    private void buildKeyboardSetupScreen() {
+        setupScreenVisible = true;
+        performanceMode = false;
+        setlistMode = false;
+        applyPerformanceWindowFlags(false);
+
+        FrameLayout root = createScreenWithBackground();
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(14), dp(16), dp(24));
+        scroll.addView(content);
+
+        LinearLayout prefCard = new LinearLayout(this);
+        prefCard.setOrientation(LinearLayout.VERTICAL);
+        prefCard.setPadding(dp(14), dp(10), dp(14), dp(12));
+        prefCard.setBackground(createPanelBackground(palette.panelBackground, palette.border, 14));
+        prefCard.addView(createSecondaryText(tr("APARÊNCIA E IDIOMA", "APPEARANCE & LANGUAGE"), 10, true), marginParams(-1, -2, 0, 0, 0, dp(8)));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button white = createToggleButton("STANDARD WHITE", selectedTheme == THEME_STANDARD_WHITE);
+        Button dark = createToggleButton("STANDARD DARK", selectedTheme == THEME_STANDARD_DARK);
+        Button english = createToggleButton("ENGLISH", englishMode);
+        white.setOnClickListener(v -> selectTheme(THEME_STANDARD_WHITE));
+        dark.setOnClickListener(v -> selectTheme(THEME_STANDARD_DARK));
+        english.setOnClickListener(v -> toggleEnglishMode());
+        row.addView(white, new LinearLayout.LayoutParams(0, dp(36), 1));
+        row.addView(dark, marginParams(0, dp(36), dp(6), 0, 0, 0, 1));
+        row.addView(english, marginParams(0, dp(36), dp(6), 0, 0, 0, 1));
+        prefCard.addView(row);
+        content.addView(prefCard, marginParams(-1, -2, 0, 0, 0, dp(10)));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(18), dp(12), dp(18), dp(12));
+        header.setBackground(createPanelBackground(palette.panelBackground, palette.border, 16));
+        TextView brand = createPrimaryText("LiveStage", 32, true);
+        brand.setTextColor(palette.accent);
+        header.addView(brand);
+        header.addView(createSecondaryText(tr("SELECIONE O MODELO DO SEU TECLADO", "SELECT YOUR KEYBOARD MODEL"), 11, true));
+        content.addView(header, marginParams(-1, -2, 0, 0, 0, dp(10)));
+
+        for (Models.KeyboardProfile kp : Models.getSupportedKeyboards()) {
+            boolean cur = selectedKeyboard != null && selectedKeyboard.id.equals(kp.id);
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setPadding(dp(16), dp(12), dp(16), dp(12));
+            item.setClickable(true);
+            item.setBackground(createRoundedBackground(cur ? palette.panelStrong : palette.panelBackground, cur ? palette.accent : palette.border, 14, cur ? 2 : 1));
+            TextView nameView = createPrimaryText((cur ? "✔ " : "") + kp.displayName, 16, true);
+            if (cur) nameView.setTextColor(palette.accent);
+            item.addView(nameView);
+            item.addView(createSecondaryText(tr(kp.subtitlePt, kp.subtitleEn), 11, false));
+            item.setOnClickListener(v -> {
+                selectedKeyboard = kp;
+                storage.setSelectedKeyboardId(kp.id);
+                midiService.setKeyboardProfile(kp);
+                setupScreenVisible = false;
+                buildMainScreen();
+            });
+            content.addView(item, marginParams(-1, -2, 0, 0, 0, dp(8)));
+        }
+        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+    }
+
 }
