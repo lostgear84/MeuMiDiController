@@ -57,6 +57,8 @@ public class MidiService {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final MidiManager midiManager;
     private StatusListener statusListener;
+    private Models.KeyboardProfile keyboardProfile = Models.getSupportedKeyboards().get(0);
+    public void setKeyboardProfile(Models.KeyboardProfile prof) { if (prof != null) this.keyboardProfile = prof; }
 
     private MidiDeviceInfo selectedUsbDeviceInfo;
     private MidiDevice usbMidiDevice;

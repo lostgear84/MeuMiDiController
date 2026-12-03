@@ -6,6 +6,91 @@ import java.util.List;
 
 public class Models {
 
+    public static class KeyboardProfile {
+        public final String id;
+        public final String displayName;
+        public final String shortBadge;
+        public final int bankMsb;
+        public final int bankLsb;
+        public final int midiChannel;
+        public final boolean rolandJunoDSysEx;
+        public final String subtitlePt;
+        public final String subtitleEn;
+
+        public KeyboardProfile(
+                String id, String displayName, String shortBadge,
+                int bankMsb, int bankLsb, int midiChannel,
+                boolean rolandJunoDSysEx, String subtitlePt, String subtitleEn
+        ) {
+            this.id = id;
+            this.displayName = displayName;
+            this.shortBadge = shortBadge;
+            this.bankMsb = bankMsb;
+            this.bankLsb = bankLsb;
+            this.midiChannel = midiChannel;
+            this.rolandJunoDSysEx = rolandJunoDSysEx;
+            this.subtitlePt = subtitlePt;
+            this.subtitleEn = subtitleEn;
+        }
+    }
+
+    public static List<KeyboardProfile> getSupportedKeyboards() {
+        List<KeyboardProfile> list = new ArrayList<>();
+        list.add(new KeyboardProfile(
+                "juno_d", "JUNO-D (D6 / D7 / D8)", "JUNO-D",
+                85, 0, 15, true,
+                "User Scenes (MSB 85 / Ch 16) + Controle SysEx de 8 Parts",
+                "User Scenes (MSB 85 / Ch 16) + 8-Part SysEx Control"
+        ));
+        list.add(new KeyboardProfile(
+                "juno_ds", "JUNO-DS (61 / 76 / 88)", "JUNO-DS",
+                85, 0, 15, false,
+                "Performance Mode (MSB 85 / LSB 0 / Ch 16)",
+                "Performance Mode (MSB 85 / LSB 0 / Ch 16)"
+        ));
+        list.add(new KeyboardProfile(
+                "fantom_0", "FANTOM-0 (06 / 07 / 08)", "FANTOM-0",
+                85, 0, 15, false,
+                "Scene Select (MSB 85 / LSB 0 / Ch 16)",
+                "Scene Select (MSB 85 / LSB 0 / Ch 16)"
+        ));
+        list.add(new KeyboardProfile(
+                "yamaha_modx", "Yamaha MODX / MONTAGE", "MODX / MONTAGE",
+                63, 0, 0, false,
+                "Live Set / Performance (MSB 63 / LSB 0 / Ch 1)",
+                "Live Set / Performance (MSB 63 / LSB 0 / Ch 1)"
+        ));
+        list.add(new KeyboardProfile(
+                "korg_krome", "Korg KROME / KROSS / Nautilus", "KORG WORKSTATION",
+                0, 0, 0, false,
+                "Combi / Set List Program Change (MSB 0 / Ch 1)",
+                "Combi / Set List Program Change (MSB 0 / Ch 1)"
+        ));
+        list.add(new KeyboardProfile(
+                "nord_stage", "Nord Stage / Electro", "NORD STAGE",
+                0, 0, 0, false,
+                "Program Change Direto (Bank 0 / Ch 1)",
+                "Direct Program Change (Bank 0 / Ch 1)"
+        ));
+        list.add(new KeyboardProfile(
+                "generic_midi", "Teclado MIDI Genérico (GM / Custom)", "GENERIC MIDI",
+                0, 0, 0, false,
+                "Bank Select MSB 0 / LSB 0 + Program Change (Ch 1)",
+                "Bank Select MSB 0 / LSB 0 + Program Change (Ch 1)"
+        ));
+        return list;
+    }
+
+    public static KeyboardProfile findKeyboardById(String id) {
+        List<KeyboardProfile> list = getSupportedKeyboards();
+        if (id != null) {
+            for (KeyboardProfile kp : list) {
+                if (kp.id.equals(id)) return kp;
+            }
+        }
+        return list.get(0);
+    }
+
     public static class ThemePalette {
         public final int backgroundImageResId;
         public final int background;
