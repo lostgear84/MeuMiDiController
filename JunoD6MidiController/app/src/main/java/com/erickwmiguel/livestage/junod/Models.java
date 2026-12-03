@@ -43,16 +43,52 @@ public class Models {
                 "User Scenes (MSB 85 / Ch 16) + 8-Part SysEx Control"
         ));
         list.add(new KeyboardProfile(
-                "juno_ds", "JUNO-DS (61 / 76 / 88)", "JUNO-DS",
+                "fantom_zencore", "FANTOM / FANTOM EX (ZEN-Core)", "FANTOM ZEN-CORE",
+                85, 0, 15, false,
+                "Scene Select (MSB 85 / LSB 0 / Ch 16) + Zones 1-8",
+                "Scene Select (MSB 85 / LSB 0 / Ch 16) + Zones 1-8"
+        ));
+        list.add(new KeyboardProfile(
+                "fantom_0", "FANTOM-0 (06 / 07 / 08)", "FANTOM-0",
+                85, 0, 15, false,
+                "Scene Select (MSB 85 / LSB 0 / Ch 16) + Zones 1-8",
+                "Scene Select (MSB 85 / LSB 0 / Ch 16) + Zones 1-8"
+        ));
+        list.add(new KeyboardProfile(
+                "jupiter_x", "JUPITER-X / JUPITER-Xm (ZEN-Core)", "JUPITER-X / Xm",
+                85, 0, 15, false,
+                "Scene Select (MSB 85 / LSB 0 / Ch 16) + Parts 1-5",
+                "Scene Select (MSB 85 / LSB 0 / Ch 16) + Parts 1-5"
+        ));
+        list.add(new KeyboardProfile(
+                "jupiter_80_50", "JUPITER-80 / JUPITER-50", "JUPITER-80 / 50",
+                85, 0, 15, false,
+                "Registration Select (MSB 85 / LSB 0 / Ch 16)",
+                "Registration Select (MSB 85 / LSB 0 / Ch 16)"
+        ));
+        list.add(new KeyboardProfile(
+                "xps_60", "Roland XPS-60 (ZEN-Core)", "XPS-60",
+                85, 0, 15, true,
+                "User Scenes (MSB 85 / Ch 16) + Controle de 8 Parts",
+                "User Scenes (MSB 85 / Ch 16) + 8-Part Control"
+        ));
+        list.add(new KeyboardProfile(
+                "xps_10_30", "Roland XPS-10 / XPS-30", "XPS-10 / 30",
                 85, 0, 15, false,
                 "Performance Mode (MSB 85 / LSB 0 / Ch 16)",
                 "Performance Mode (MSB 85 / LSB 0 / Ch 16)"
         ));
         list.add(new KeyboardProfile(
-                "fantom_0", "FANTOM-0 (06 / 07 / 08)", "FANTOM-0",
+                "gokeys", "Roland GO:KEYS (3 / 5 / 61K)", "GO:KEYS",
                 85, 0, 15, false,
-                "Scene Select (MSB 85 / LSB 0 / Ch 16)",
-                "Scene Select (MSB 85 / LSB 0 / Ch 16)"
+                "Scene / Tone Select (MSB 85 / LSB 0 / Ch 16)",
+                "Scene / Tone Select (MSB 85 / LSB 0 / Ch 16)"
+        ));
+        list.add(new KeyboardProfile(
+                "juno_ds", "JUNO-DS (61 / 76 / 88)", "JUNO-DS",
+                85, 0, 15, false,
+                "Performance Mode (MSB 85 / LSB 0 / Ch 16)",
+                "Performance Mode (MSB 85 / LSB 0 / Ch 16)"
         ));
         list.add(new KeyboardProfile(
                 "yamaha_modx", "Yamaha MODX / MONTAGE", "MODX / MONTAGE",
