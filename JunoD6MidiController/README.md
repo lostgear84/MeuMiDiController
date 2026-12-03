@@ -16,7 +16,7 @@ Controlador MIDI profissional para Android projetado para músicos que tocam ao 
 * **Modo Performance para Palco:** Pads grandes de alto contraste, tela sempre acesa (`FLAG_KEEP_SCREEN_ON`) e **Auto Preset 1**.
 * **Pedal Bluetooth Cube Turner (2 Pedais):** Modos A e B com troca de presets e músicas pelos pés + calibração rápida.
 * **Playlists e Backup JSON:** Organização de setlists e exportação/importação de backup completo em `.json`.
-* **Temas e Idioma:** Alternância entre **Standard White**, **Standard Dark** e **Português / English** na tela inicial.
+* **Temas e Idioma:** Alternância entre **Tema Claro**, **Tema Escuro** e **Português / English** na tela inicial.
 
 ## Compilação e Instalação
 

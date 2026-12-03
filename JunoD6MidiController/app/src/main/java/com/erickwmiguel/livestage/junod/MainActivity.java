@@ -692,6 +692,11 @@ public class MainActivity extends Activity {
         content.setPadding(dp(16), dp(14), dp(16), dp(24));
         scroll.addView(content);
 
+        Button btnTopKb = createOutlineButton(tr("⇄ TROCAR TECLADO (" + selectedKeyboard.shortBadge + ")", "⇄ CHANGE KEYBOARD (" + selectedKeyboard.shortBadge + ")"));
+        btnTopKb.setTextSize(11);
+        btnTopKb.setOnClickListener(v -> buildKeyboardSetupScreen());
+        content.addView(btnTopKb, marginParams(-1, dp(38), 0, 0, 0, dp(8)));
+
         addEditorHeader(content);
         addMidiSection(content);
         addPerformanceBox(content);
@@ -709,8 +714,8 @@ public class MainActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, 0, 0, dp(12));
 
-        Button white = createToggleButton("STANDARD WHITE", selectedTheme == THEME_STANDARD_WHITE);
-        Button dark = createToggleButton("STANDARD DARK", selectedTheme == THEME_STANDARD_DARK);
+        Button white = createToggleButton(tr("TEMA CLARO", "LIGHT THEME"), selectedTheme == THEME_STANDARD_WHITE);
+        Button dark = createToggleButton(tr("TEMA ESCURO", "DARK THEME"), selectedTheme == THEME_STANDARD_DARK);
         Button english = createToggleButton("ENGLISH", englishMode);
 
         white.setOnClickListener(v -> selectTheme(THEME_STANDARD_WHITE));
@@ -753,11 +758,7 @@ public class MainActivity extends Activity {
         midiText.setPadding(0, dp(2), 0, 0);
         junoBlock.addView(midiText);
 
-        topRow.addView(junoBlock, new LinearLayout.LayoutParams(0, -2, 1));
-        Button btnKb = createOutlineButton(tr("⇄ TECLADO", "⇄ KEYBOARD"));
-        btnKb.setTextSize(10);
-        btnKb.setOnClickListener(v -> buildKeyboardSetupScreen());
-        topRow.addView(btnKb, new LinearLayout.LayoutParams(-2, dp(34)));
+        topRow.addView(junoBlock);
         header.addView(topRow, marginParams(-1, -2, 0, 0, 0, dp(8)));
 
         TextView description = createSecondaryText(
@@ -2200,8 +2201,8 @@ public class MainActivity extends Activity {
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        Button white = createToggleButton("STANDARD WHITE", selectedTheme == THEME_STANDARD_WHITE);
-        Button dark = createToggleButton("STANDARD DARK", selectedTheme == THEME_STANDARD_DARK);
+        Button white = createToggleButton(tr("TEMA CLARO", "LIGHT THEME"), selectedTheme == THEME_STANDARD_WHITE);
+        Button dark = createToggleButton(tr("TEMA ESCURO", "DARK THEME"), selectedTheme == THEME_STANDARD_DARK);
         Button english = createToggleButton("ENGLISH", englishMode);
         white.setOnClickListener(v -> selectTheme(THEME_STANDARD_WHITE));
         dark.setOnClickListener(v -> selectTheme(THEME_STANDARD_DARK));
