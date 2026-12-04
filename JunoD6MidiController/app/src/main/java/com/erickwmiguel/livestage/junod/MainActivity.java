@@ -1241,30 +1241,55 @@ public class MainActivity extends Activity {
     }
 
     private void showBluetoothDeviceSelector() {
-        midiService.refreshUsbDevices();
-        midiService.openUsbDeviceIfNeeded();
-        List<android.media.midi.MidiDeviceInfo> ports = midiService.getAvailableMidiPorts();
-        if (ports.isEmpty()) {
-            android.widget.Toast.makeText(this, tr("Nenhuma porta encontrada. Conecte BLEMIDI-VAVE787 no app BLEMIDI primeiro.", "No port found. Connect BLEMIDI-VAVE787 in the BLEMIDI app first."), android.widget.Toast.LENGTH_LONG).show();
+        requestBluetoothPermissionsAndConnect();
+        List<BluetoothDevice> devices = midiService.getPairedBluetoothDevices();
+        if (devices.isEmpty()) {
+            Toast.makeText(
+                    this,
+                    tr(
+                            "Nenhum dispositivo Bluetooth pareado encontrado. Pareie o adaptador MIDI primeiro.",
+                            "No paired Bluetooth devices found. Pair your MIDI adapter first."
+                    ),
+                    Toast.LENGTH_LONG
+            ).show();
             return;
         }
-        String[] labels = new String[ports.size()];
-        for (int i = 0; i < ports.size(); i++) {
-            labels[i] = midiService.getDeviceDisplayLabel(ports.get(i));
+
+        String[] names = new String[devices.size()];
+        for (int i = 0; i < devices.size(); i++) {
+            names[i] = midiService.safeBleName(devices.get(i));
         }
+
         new AlertDialog.Builder(this)
-                .setTitle(tr("SELECIONAR PORTA MIDI (BLEMIDI / USB)", "SELECT MIDI PORT (BLEMIDI / USB)"))
-                .setItems(labels, (d, which) -> {
-                    midiService.selectMidiPort(ports.get(which));
-                    android.widget.Toast.makeText(this, tr("Conectado em: ", "Connected to: ") + labels[which], android.widget.Toast.LENGTH_SHORT).show();
+                .setTitle(tr("SELECIONAR BLUETOOTH MIDI", "SELECT BLUETOOTH MIDI"))
+                .setItems(names, (dialog, which) -> {
+                    BluetoothDevice chosen = devices.get(which);
+                    storage.setSavedBleAddress(chosen.getAddress());
+                    midiService.connectBluetoothDevice(chosen, true);
                 })
-                .setNegativeButton(tr("FECHAR", "CLOSE"), null)
+                .setNegativeButton(tr("CANCELAR", "CANCEL"), null)
                 .show();
     }
 
     private void requestBluetoothPermissionsAndConnect() {
-        midiService.refreshUsbDevices();
-        midiService.openUsbDeviceIfNeeded();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            String[] permissions = {
+                    android.Manifest.permission.BLUETOOTH_SCAN,
+                    android.Manifest.permission.BLUETOOTH_CONNECT
+            };
+            boolean allGranted = true;
+            for (String p : permissions) {
+                if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) {
+                    allGranted = false;
+                    break;
+                }
+            }
+            if (!allGranted) {
+                requestPermissions(permissions, REQUEST_BLUETOOTH_PERMISSIONS);
+                return;
+            }
+        }
+        midiService.autoConnectBluetooth(storage.getSavedBleAddress());
     }
 
     @Override

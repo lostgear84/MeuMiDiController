@@ -765,12 +765,4 @@ public class MidiService {
             return device.getAddress();
         }
     }
-
-    
-    
-    public void stopBleMidiScan() {}
-    
-    public java.util.List<android.media.midi.MidiDeviceInfo> getAvailableMidiPorts() { return new java.util.ArrayList<>(); }
-    public void selectMidiPort(android.media.midi.MidiDeviceInfo i) {}
-    public String getDeviceDisplayLabel(android.media.midi.MidiDeviceInfo i) { return ""; }
 }
