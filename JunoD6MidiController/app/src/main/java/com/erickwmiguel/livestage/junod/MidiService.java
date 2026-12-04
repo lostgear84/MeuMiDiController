@@ -146,20 +146,19 @@ public class MidiService {
     public String getCurrentStatusText(boolean english) {
         if (usbMidiInputPort != null && selectedUsbDeviceInfo != null) {
             String name = getDeviceName(selectedUsbDeviceInfo);
-            return english ? (name + "\nUSB-MIDI CONNECTED") : (name + "\nUSB-MIDI CONECTADO");
+            return english ? (name + "\nMIDI CONNECTED") : (name + "\nMIDI CONECTADO");
         }
-        if (bluetoothMidiInputPort != null) {
-            return english
-                    ? (connectedBleName + "\nBLUETOOTH MIDI CONNECTED")
-                    : (connectedBleName + "\nMIDI BLUETOOTH CONECTADO");
+        if (usbMidiDevice != null && usbMidiInputPort == null && selectedUsbDeviceInfo != null) {
+            String name = getDeviceName(selectedUsbDeviceInfo);
+            return english ? (name + "\nPORT BUSY / RETRYING...") : (name + "\nPORTA OCUPADA / TENTANDO...");
         }
         if (selectedUsbDeviceInfo != null) {
             String name = getDeviceName(selectedUsbDeviceInfo);
-            return english ? (name + "\nUSB-MIDI DETECTED") : (name + "\nUSB-MIDI DETECTADO");
+            return english ? (name + "\nMIDI DETECTED") : (name + "\nMIDI DETECTADO");
         }
         return english
-                ? "NO USB OR BLUETOOTH MIDI DETECTED"
-                : "NENHUM DISPOSITIVO MIDI USB OU BLUETOOTH DETECTADO";
+                ? "NO BLEMIDI OR USB PORT DETECTED"
+                : "NENHUMA PORTA BLEMIDI OU USB DETECTADA";
     }
 
     public boolean isAnyConnected() {
@@ -209,11 +208,23 @@ public class MidiService {
         }
         selectedUsbDeviceInfo = best;
         notifyStatus();
+        openUsbDeviceIfNeeded();
     }
 
     public void openUsbDeviceIfNeeded() {
-        if (usbMidiInputPort != null || usbMidiOutputPort != null || usbMidiDevice != null) return;
+        if (usbMidiInputPort != null) return;
         if (midiManager == null || selectedUsbDeviceInfo == null) return;
+        if (usbMidiDevice != null) {
+            if (selectedUsbDeviceInfo.getOutputPortCount() > 0) {
+                usbMidiInputPort = usbMidiDevice.openInputPort(0);
+            }
+            notifyStatus();
+            if (usbMidiInputPort == null) {
+                closeUsbDevice();
+            } else {
+                return;
+            }
+        }
 
         midiManager.openDevice(selectedUsbDeviceInfo, device -> {
             if (device == null) {
@@ -242,7 +253,12 @@ public class MidiService {
                 }
             }
 
-            mainHandler.post(this::notifyStatus);
+            mainHandler.post(() -> {
+                notifyStatus();
+                if (usbMidiInputPort == null && selectedUsbDeviceInfo != null) {
+                    mainHandler.postDelayed(this::openUsbDeviceIfNeeded, 800L);
+                }
+            });
         }, mainHandler);
     }
 
