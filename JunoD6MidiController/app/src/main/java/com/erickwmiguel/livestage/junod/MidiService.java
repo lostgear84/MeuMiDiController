@@ -85,6 +85,7 @@ public class MidiService {
                     closeMidiDevice();
                     selectedMidiDeviceInfo = null;
                     refreshUsbDevices();
+                    openUsbDeviceIfNeeded();
                 });
             }
         }
@@ -115,9 +116,7 @@ public class MidiService {
     }
 
     public boolean isBluetoothConnected() {
-        return selectedMidiDeviceInfo != null
-                && selectedMidiDeviceInfo.getType() != MidiDeviceInfo.TYPE_USB
-                && midiInputPort != null;
+        return selectedMidiDeviceInfo != null && midiInputPort != null;
     }
 
     public boolean isAnyConnected() {
@@ -126,14 +125,14 @@ public class MidiService {
 
     public String getCurrentStatusText(boolean english) {
         if (midiInputPort != null && selectedMidiDeviceInfo != null) {
-            String name = getDeviceName(selectedMidiDeviceInfo);
+            String name = getDeviceDisplayLabel(selectedMidiDeviceInfo);
             return english ? (name + "\nMIDI CONNECTED") : (name + "\nMIDI CONECTADO");
         }
         if (selectedMidiDeviceInfo != null) {
-            String name = getDeviceName(selectedMidiDeviceInfo);
+            String name = getDeviceDisplayLabel(selectedMidiDeviceInfo);
             return english ? (name + "\nMIDI DETECTED") : (name + "\nMIDI DETECTADO");
         }
-        return english ? "NO MIDI DEVICE DETECTED" : "NENHUM DISPOSITIVO MIDI DETECTADO";
+        return english ? "NO BLEMIDI / USB PORT DETECTED" : "NENHUMA PORTA BLEMIDI / USB DETECTADA";
     }
 
     private void notifyStatus() {
@@ -176,16 +175,32 @@ public class MidiService {
             notifyStatus();
             return;
         }
-        if (selectedMidiDeviceInfo != null) {
-            for (MidiDeviceInfo info : ports) {
-                if (info.getId() == selectedMidiDeviceInfo.getId()) {
-                    notifyStatus();
-                    return;
-                }
+
+        MidiDeviceInfo preferred = null;
+        for (MidiDeviceInfo info : ports) {
+            String label = getDeviceDisplayLabel(info).toLowerCase();
+            if (label.contains("blemidi") || label.contains("vave") || label.contains("midiporta")) {
+                preferred = info;
+                break;
             }
         }
+
+        if (selectedMidiDeviceInfo != null) {
+            boolean stillPresent = false;
+            for (MidiDeviceInfo info : ports) {
+                if (info.getId() == selectedMidiDeviceInfo.getId()) {
+                    stillPresent = true;
+                    break;
+                }
+            }
+            if (stillPresent && (preferred == null || preferred.getId() == selectedMidiDeviceInfo.getId())) {
+                notifyStatus();
+                return;
+            }
+        }
+
         closeMidiDevice();
-        selectedMidiDeviceInfo = ports.get(0);
+        selectedMidiDeviceInfo = (preferred != null) ? preferred : ports.get(0);
         notifyStatus();
     }
 
@@ -193,14 +208,22 @@ public class MidiService {
         if (midiInputPort != null || midiOutputPort != null || midiDevice != null) return;
         if (midiManager == null || selectedMidiDeviceInfo == null) return;
 
-        midiManager.openDevice(selectedMidiDeviceInfo, device -> {
-            if (device == null) { mainHandler.post(this::notifyStatus); return; }
-            midiDevice = device;
-            if (selectedMidiDeviceInfo.getInputPortCount() > 0) {
-                midiInputPort = device.openInputPort(0);
+        final MidiDeviceInfo targetInfo = selectedMidiDeviceInfo;
+        midiManager.openDevice(targetInfo, device -> {
+            if (device == null) {
+                mainHandler.post(this::notifyStatus);
+                return;
             }
-            if (selectedMidiDeviceInfo.getOutputPortCount() > 0) {
-                midiOutputPort = device.openOutputPort(0);
+            midiDevice = device;
+
+            int inPortNum = findPortNumber(targetInfo, MidiDeviceInfo.PortInfo.TYPE_INPUT, "MidiPortA");
+            int outPortNum = findPortNumber(targetInfo, MidiDeviceInfo.PortInfo.TYPE_OUTPUT, "MidiPortA");
+
+            if (inPortNum >= 0) {
+                midiInputPort = device.openInputPort(inPortNum);
+            }
+            if (outPortNum >= 0) {
+                midiOutputPort = device.openOutputPort(outPortNum);
                 if (midiOutputPort != null) {
                     midiReceiver = new MidiReceiver() {
                         @Override
@@ -215,6 +238,20 @@ public class MidiService {
             }
             mainHandler.post(this::notifyStatus);
         }, mainHandler);
+    }
+
+    private int findPortNumber(MidiDeviceInfo info, int portType, String preferredPortName) {
+        int fallback = -1;
+        for (MidiDeviceInfo.PortInfo p : info.getPorts()) {
+            if (p.getType() == portType) {
+                if (fallback < 0) fallback = p.getPortNumber();
+                String pName = p.getName();
+                if (pName != null && pName.equalsIgnoreCase(preferredPortName)) {
+                    return p.getPortNumber();
+                }
+            }
+        }
+        return fallback;
     }
 
     public void closeMidiDevice() {
@@ -244,7 +281,7 @@ public class MidiService {
         if (midiInputPort == null) {
             refreshUsbDevices();
             openUsbDeviceIfNeeded();
-            notifyToast("MIDI desconectado. Verifique o BLEMIDI ou cabo USB.", "MIDI disconnected. Check BLEMIDI or USB cable.", true);
+            notifyToast("MIDI desconectado. Conecte o BLEMIDI-VAVE787 no app BLEMIDI.", "MIDI disconnected. Connect BLEMIDI-VAVE787 in BLEMIDI app.", true);
             return;
         }
         int program = sceneNumber - 1;
@@ -256,7 +293,7 @@ public class MidiService {
         };
         try {
             midiInputPort.send(messages, 0, messages.length);
-            String target = selectedMidiDeviceInfo != null ? getDeviceName(selectedMidiDeviceInfo) : "MIDI";
+            String target = selectedMidiDeviceInfo != null ? getDeviceDisplayLabel(selectedMidiDeviceInfo) : "MIDI";
             notifyToast("Enviado #" + sceneNumber + " [" + keyboardProfile.shortBadge + "] → " + target, "Sent #" + sceneNumber + " [" + keyboardProfile.shortBadge + "] → " + target, false);
         } catch (IOException e) {
             closeMidiDevice();
@@ -320,7 +357,7 @@ public class MidiService {
         if (midiInputPort == null) {
             refreshUsbDevices();
             openUsbDeviceIfNeeded();
-            if (listener != null) listener.onSceneReadError("Conecte via BLEMIDI ou cabo USB antes de ler a Scene.", "Connect via BLEMIDI or USB cable before reading Scene.");
+            if (listener != null) listener.onSceneReadError("Conecte o BLEMIDI-VAVE787 no app BLEMIDI antes de ler a Scene.", "Connect BLEMIDI-VAVE787 in BLEMIDI app before reading Scene.");
             return;
         }
         cancelSceneRead();
@@ -455,9 +492,19 @@ public class MidiService {
         return (128 - (sum % 128)) & 0x7F;
     }
 
-    public String getDeviceName(MidiDeviceInfo info) {
+    public String getDeviceDisplayLabel(MidiDeviceInfo info) {
         if (info == null) return "Unknown";
-        String name = info.getProperties().getString(MidiDeviceInfo.PROPERTY_NAME);
-        return (name == null || name.trim().isEmpty()) ? ("MIDI #" + info.getId()) : name;
+        String devName = info.getProperties().getString(MidiDeviceInfo.PROPERTY_NAME);
+        if (devName == null || devName.trim().isEmpty()) {
+            devName = "MIDI #" + info.getId();
+        }
+        String portName = null;
+        for (MidiDeviceInfo.PortInfo p : info.getPorts()) {
+            if (p.getName() != null && !p.getName().trim().isEmpty()) {
+                portName = p.getName().trim();
+                if (portName.equalsIgnoreCase("MidiPortA")) break;
+            }
+        }
+        return (portName != null) ? (devName + " (" + portName + ")") : devName;
     }
 }
