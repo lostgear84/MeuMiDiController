@@ -88,7 +88,7 @@ public class MidiService {
     private final MidiManager.DeviceCallback usbDeviceCallback = new MidiManager.DeviceCallback() {
         @Override
         public void onDeviceAdded(MidiDeviceInfo device) {
-            if (device.getType() == MidiDeviceInfo.TYPE_USB) {
+            if (device.getType() == MidiDeviceInfo.TYPE_USB || device.getType() == MidiDeviceInfo.TYPE_BLUETOOTH) {
                 mainHandler.post(() -> {
                     refreshUsbDevices();
                     openUsbDeviceIfNeeded();
@@ -301,7 +301,7 @@ public class MidiService {
     public void autoConnectBluetooth(String preferredAddress) {
         if (bluetoothMidiInputPort != null || midiManager == null) return;
 
-        List<BluetoothDevice> paired = getPairedBluetoothDevices();
+        refreshUsbDevices(); openUsbDeviceIfNeeded(); if (true) return; List<BluetoothDevice> paired = getPairedBluetoothDevices();
         if (paired.isEmpty()) return;
 
         BluetoothDevice target = null;

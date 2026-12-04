@@ -1241,55 +1241,15 @@ public class MainActivity extends Activity {
     }
 
     private void showBluetoothDeviceSelector() {
-        requestBluetoothPermissionsAndConnect();
-        List<BluetoothDevice> devices = midiService.getPairedBluetoothDevices();
-        if (devices.isEmpty()) {
-            Toast.makeText(
-                    this,
-                    tr(
-                            "Nenhum dispositivo Bluetooth pareado encontrado. Pareie o adaptador MIDI primeiro.",
-                            "No paired Bluetooth devices found. Pair your MIDI adapter first."
-                    ),
-                    Toast.LENGTH_LONG
-            ).show();
-            return;
-        }
-
-        String[] names = new String[devices.size()];
-        for (int i = 0; i < devices.size(); i++) {
-            names[i] = midiService.safeBleName(devices.get(i));
-        }
-
-        new AlertDialog.Builder(this)
-                .setTitle(tr("SELECIONAR BLUETOOTH MIDI", "SELECT BLUETOOTH MIDI"))
-                .setItems(names, (dialog, which) -> {
-                    BluetoothDevice chosen = devices.get(which);
-                    storage.setSavedBleAddress(chosen.getAddress());
-                    midiService.connectBluetoothDevice(chosen, true);
-                })
-                .setNegativeButton(tr("CANCELAR", "CANCEL"), null)
-                .show();
+        midiService.refreshUsbDevices();
+        midiService.openUsbDeviceIfNeeded();
+        String status = tr(midiService.getCurrentStatusText(false), midiService.getCurrentStatusText(true)).replace("\n", " - ");
+        android.widget.Toast.makeText(this, status, android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private void requestBluetoothPermissionsAndConnect() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            String[] permissions = {
-                    android.Manifest.permission.BLUETOOTH_SCAN,
-                    android.Manifest.permission.BLUETOOTH_CONNECT
-            };
-            boolean allGranted = true;
-            for (String p : permissions) {
-                if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) {
-                    allGranted = false;
-                    break;
-                }
-            }
-            if (!allGranted) {
-                requestPermissions(permissions, REQUEST_BLUETOOTH_PERMISSIONS);
-                return;
-            }
-        }
-        midiService.autoConnectBluetooth(storage.getSavedBleAddress());
+        midiService.refreshUsbDevices();
+        midiService.openUsbDeviceIfNeeded();
     }
 
     @Override
