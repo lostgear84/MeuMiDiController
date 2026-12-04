@@ -1,33 +1,20 @@
 package com.erickwmiguel.livestage.junod;
 
-import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothDevice;
-import android.bluetooth.BluetoothManager;
-import android.bluetooth.le.BluetoothLeScanner;
-import android.bluetooth.le.ScanCallback;
-import android.bluetooth.le.ScanFilter;
-import android.bluetooth.le.ScanResult;
-import android.bluetooth.le.ScanSettings;
 import android.content.Context;
-import android.content.pm.PackageManager;
 import android.media.midi.MidiDevice;
 import android.media.midi.MidiDeviceInfo;
 import android.media.midi.MidiInputPort;
 import android.media.midi.MidiManager;
 import android.media.midi.MidiOutputPort;
 import android.media.midi.MidiReceiver;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.ParcelUuid;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
-import java.util.UUID;
 
 public class MidiService {
 
@@ -45,13 +32,6 @@ public class MidiService {
         void onPresetApplied(String presetName);
         void onPresetError(String msgPt, String msgEn);
     }
-
-    public interface BleScanListener {
-        void onBleDeviceFound(BluetoothDevice device, String name);
-    }
-
-    private static final UUID BLE_MIDI_SERVICE_UUID =
-            UUID.fromString("03B80E5A-EDE8-4B33-A751-6CE34EC4C700");
 
     private static final int ROLAND_DEVICE_ID = 0x10;
     private static final int ROLAND_MODEL_ID_1 = 0x01;
@@ -71,20 +51,11 @@ public class MidiService {
     private StatusListener statusListener;
     private Models.KeyboardProfile keyboardProfile = Models.getSupportedKeyboards().get(0);
 
-    private MidiDeviceInfo selectedSystemDeviceInfo;
-    private MidiDevice systemMidiDevice;
-    private MidiInputPort systemMidiInputPort;
-    private MidiOutputPort systemMidiOutputPort;
-    private MidiReceiver systemMidiReceiver;
-
-    private MidiDevice bluetoothMidiDevice;
-    private MidiInputPort bluetoothMidiInputPort;
-    private MidiOutputPort bluetoothMidiOutputPort;
-    private MidiReceiver bluetoothMidiReceiver;
-    private String connectedBleName = "Bluetooth MIDI";
-
-    private BluetoothLeScanner activeBleScanner;
-    private ScanCallback activeScanCallback;
+    private MidiDeviceInfo selectedMidiDeviceInfo;
+    private MidiDevice midiDevice;
+    private MidiInputPort midiInputPort;
+    private MidiOutputPort midiOutputPort;
+    private MidiReceiver midiReceiver;
 
     private boolean waitingForSceneName = false;
     private Runnable sceneNameTimeout;
@@ -109,10 +80,10 @@ public class MidiService {
 
         @Override
         public void onDeviceRemoved(MidiDeviceInfo device) {
-            if (selectedSystemDeviceInfo != null && selectedSystemDeviceInfo.getId() == device.getId()) {
+            if (selectedMidiDeviceInfo != null && selectedMidiDeviceInfo.getId() == device.getId()) {
                 mainHandler.post(() -> {
-                    closeUsbDevice();
-                    selectedSystemDeviceInfo = null;
+                    closeMidiDevice();
+                    selectedMidiDeviceInfo = null;
                     refreshUsbDevices();
                 });
             }
@@ -138,47 +109,31 @@ public class MidiService {
     }
 
     public void stop() {
-        stopBleMidiScan();
         if (midiManager != null) midiManager.unregisterDeviceCallback(midiDeviceCallback);
         cancelSceneRead();
-        closeBluetoothMidi();
-        closeUsbDevice();
+        closeMidiDevice();
     }
 
     public boolean isBluetoothConnected() {
-        return bluetoothMidiInputPort != null
-                || (selectedSystemDeviceInfo != null
-                && selectedSystemDeviceInfo.getType() != MidiDeviceInfo.TYPE_USB
-                && systemMidiInputPort != null);
-    }
-
-    public MidiInputPort getActiveInputPort() {
-        if (systemMidiInputPort != null) return systemMidiInputPort;
-        return bluetoothMidiInputPort;
-    }
-
-    public String getCurrentStatusText(boolean english) {
-        if (systemMidiInputPort != null && selectedSystemDeviceInfo != null) {
-            String name = getDeviceName(selectedSystemDeviceInfo);
-            boolean isUsb = selectedSystemDeviceInfo.getType() == MidiDeviceInfo.TYPE_USB;
-            if (isUsb) {
-                return english ? (name + "\nUSB-MIDI CONNECTED") : (name + "\nUSB-MIDI CONECTADO");
-            } else {
-                return english ? (name + "\nBLE MIDI (SYSTEM) CONNECTED") : (name + "\nBLE MIDI (SISTEMA) CONECTADO");
-            }
-        }
-        if (bluetoothMidiInputPort != null) {
-            return english ? (connectedBleName + "\nBLUETOOTH MIDI CONNECTED") : (connectedBleName + "\nMIDI BLUETOOTH CONECTADO");
-        }
-        if (selectedSystemDeviceInfo != null) {
-            String name = getDeviceName(selectedSystemDeviceInfo);
-            return english ? (name + "\nMIDI DETECTED") : (name + "\nMIDI DETECTADO");
-        }
-        return english ? "NO USB OR BLUETOOTH MIDI DETECTED" : "NENHUM DISPOSITIVO MIDI USB OU BLUETOOTH DETECTADO";
+        return selectedMidiDeviceInfo != null
+                && selectedMidiDeviceInfo.getType() != MidiDeviceInfo.TYPE_USB
+                && midiInputPort != null;
     }
 
     public boolean isAnyConnected() {
-        return getActiveInputPort() != null || selectedSystemDeviceInfo != null;
+        return midiInputPort != null || selectedMidiDeviceInfo != null;
+    }
+
+    public String getCurrentStatusText(boolean english) {
+        if (midiInputPort != null && selectedMidiDeviceInfo != null) {
+            String name = getDeviceName(selectedMidiDeviceInfo);
+            return english ? (name + "\nMIDI CONNECTED") : (name + "\nMIDI CONECTADO");
+        }
+        if (selectedMidiDeviceInfo != null) {
+            String name = getDeviceName(selectedMidiDeviceInfo);
+            return english ? (name + "\nMIDI DETECTED") : (name + "\nMIDI DETECTADO");
+        }
+        return english ? "NO MIDI DEVICE DETECTED" : "NENHUM DISPOSITIVO MIDI DETECTADO";
     }
 
     private void notifyStatus() {
@@ -191,13 +146,13 @@ public class MidiService {
         if (statusListener != null) statusListener.onToastMessage(pt, en, longDur);
     }
 
-    public List<MidiDeviceInfo> getSystemMidiDevices() {
+    public List<MidiDeviceInfo> getAvailableMidiPorts() {
         List<MidiDeviceInfo> list = new ArrayList<>();
         if (midiManager == null) return list;
         MidiDeviceInfo[] devices = midiManager.getDevices();
         if (devices != null) {
             for (MidiDeviceInfo info : devices) {
-                if (info.getOutputPortCount() > 0 || info.getInputPortCount() > 0) {
+                if (info.getInputPortCount() > 0 || info.getOutputPortCount() > 0) {
                     list.add(info);
                 }
             }
@@ -205,64 +160,49 @@ public class MidiService {
         return list;
     }
 
-    public void refreshUsbDevices() {
-        if (midiManager == null) return;
-        MidiDeviceInfo[] devices = midiManager.getDevices();
-        MidiDeviceInfo foundUsb = null;
-        MidiDeviceInfo foundBleSystem = null;
-
-        if (devices != null) {
-            for (MidiDeviceInfo info : devices) {
-                if (info.getOutputPortCount() == 0 && info.getInputPortCount() == 0) continue;
-                if (info.getType() == MidiDeviceInfo.TYPE_USB && foundUsb == null) {
-                    foundUsb = info;
-                } else if (info.getType() != MidiDeviceInfo.TYPE_USB && foundBleSystem == null) {
-                    foundBleSystem = info;
-                }
-            }
-        }
-
-        MidiDeviceInfo chosen = (foundUsb != null) ? foundUsb : foundBleSystem;
-        if (chosen == null) {
-            closeUsbDevice();
-            selectedSystemDeviceInfo = null;
-            notifyStatus();
-            return;
-        }
-
-        if (selectedSystemDeviceInfo != null && selectedSystemDeviceInfo.getId() != chosen.getId()) {
-            closeUsbDevice();
-        }
-        selectedSystemDeviceInfo = chosen;
-        notifyStatus();
-    }
-
-    public void connectSystemMidiDevice(MidiDeviceInfo info) {
+    public void selectMidiPort(MidiDeviceInfo info) {
         if (info == null) return;
-        closeBluetoothMidi();
-        closeUsbDevice();
-        selectedSystemDeviceInfo = info;
+        closeMidiDevice();
+        selectedMidiDeviceInfo = info;
         openUsbDeviceIfNeeded();
     }
 
-    public void openUsbDeviceIfNeeded() {
-        if (systemMidiInputPort != null || systemMidiOutputPort != null || systemMidiDevice != null) return;
-        if (midiManager == null || selectedSystemDeviceInfo == null) return;
-
-        if (selectedSystemDeviceInfo.getType() != MidiDeviceInfo.TYPE_USB && bluetoothMidiDevice != null) {
-            closeBluetoothMidi();
+    public void refreshUsbDevices() {
+        if (midiManager == null) return;
+        List<MidiDeviceInfo> ports = getAvailableMidiPorts();
+        if (ports.isEmpty()) {
+            closeMidiDevice();
+            selectedMidiDeviceInfo = null;
+            notifyStatus();
+            return;
         }
-
-        midiManager.openDevice(selectedSystemDeviceInfo, device -> {
-            if (device == null) { mainHandler.post(this::notifyStatus); return; }
-            systemMidiDevice = device;
-            if (selectedSystemDeviceInfo.getOutputPortCount() > 0) {
-                systemMidiInputPort = device.openInputPort(0);
+        if (selectedMidiDeviceInfo != null) {
+            for (MidiDeviceInfo info : ports) {
+                if (info.getId() == selectedMidiDeviceInfo.getId()) {
+                    notifyStatus();
+                    return;
+                }
             }
-            if (selectedSystemDeviceInfo.getInputPortCount() > 0) {
-                systemMidiOutputPort = device.openOutputPort(0);
-                if (systemMidiOutputPort != null) {
-                    systemMidiReceiver = new MidiReceiver() {
+        }
+        closeMidiDevice();
+        selectedMidiDeviceInfo = ports.get(0);
+        notifyStatus();
+    }
+
+    public void openUsbDeviceIfNeeded() {
+        if (midiInputPort != null || midiOutputPort != null || midiDevice != null) return;
+        if (midiManager == null || selectedMidiDeviceInfo == null) return;
+
+        midiManager.openDevice(selectedMidiDeviceInfo, device -> {
+            if (device == null) { mainHandler.post(this::notifyStatus); return; }
+            midiDevice = device;
+            if (selectedMidiDeviceInfo.getInputPortCount() > 0) {
+                midiInputPort = device.openInputPort(0);
+            }
+            if (selectedMidiDeviceInfo.getOutputPortCount() > 0) {
+                midiOutputPort = device.openOutputPort(0);
+                if (midiOutputPort != null) {
+                    midiReceiver = new MidiReceiver() {
                         @Override
                         public void onSend(byte[] message, int offset, int count, long timestamp) {
                             byte[] received = new byte[count];
@@ -270,163 +210,41 @@ public class MidiService {
                             handleIncomingMidiMessage(received);
                         }
                     };
-                    systemMidiOutputPort.connect(systemMidiReceiver);
+                    midiOutputPort.connect(midiReceiver);
                 }
             }
             mainHandler.post(this::notifyStatus);
         }, mainHandler);
     }
 
-    public void closeUsbDevice() {
-        if (systemMidiOutputPort != null) {
-            if (systemMidiReceiver != null) { try { systemMidiOutputPort.disconnect(systemMidiReceiver); } catch (Exception ignored) {} }
-            try { systemMidiOutputPort.close(); } catch (IOException ignored) {}
-            systemMidiOutputPort = null;
-            systemMidiReceiver = null;
+    public void closeMidiDevice() {
+        if (midiOutputPort != null) {
+            if (midiReceiver != null) { try { midiOutputPort.disconnect(midiReceiver); } catch (Exception ignored) {} }
+            try { midiOutputPort.close(); } catch (IOException ignored) {}
+            midiOutputPort = null;
+            midiReceiver = null;
         }
-        if (systemMidiInputPort != null) { try { systemMidiInputPort.close(); } catch (IOException ignored) {} systemMidiInputPort = null; }
-        if (systemMidiDevice != null) { try { systemMidiDevice.close(); } catch (IOException ignored) {} systemMidiDevice = null; }
+        if (midiInputPort != null) { try { midiInputPort.close(); } catch (IOException ignored) {} midiInputPort = null; }
+        if (midiDevice != null) { try { midiDevice.close(); } catch (IOException ignored) {} midiDevice = null; }
     }
 
-    public void startBleMidiScan(BleScanListener listener) {
-        stopBleMidiScan();
-        BluetoothManager bm = (BluetoothManager) context.getSystemService(Context.BLUETOOTH_SERVICE);
-        if (bm == null) return;
-        BluetoothAdapter adapter = bm.getAdapter();
-        if (adapter == null || !adapter.isEnabled()) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                && context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
-            return;
-        }
-        activeBleScanner = adapter.getBluetoothLeScanner();
-        if (activeBleScanner == null) return;
-
-        List<ScanFilter> filters = new ArrayList<>();
-        filters.add(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(BLE_MIDI_SERVICE_UUID)).build());
-        ScanSettings settings = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
-
-        activeScanCallback = new ScanCallback() {
-            @Override
-            public void onScanResult(int callbackType, ScanResult result) {
-                BluetoothDevice dev = result.getDevice();
-                if (dev != null && listener != null) {
-                    mainHandler.post(() -> listener.onBleDeviceFound(dev, safeBleName(dev)));
-                }
-            }
-        };
-        try {
-            activeBleScanner.startScan(filters, settings, activeScanCallback);
-        } catch (Exception ignored) {}
+    public void autoConnectBluetooth(String ignored) {
+        refreshUsbDevices();
+        openUsbDeviceIfNeeded();
     }
 
-    public void stopBleMidiScan() {
-        if (activeBleScanner != null && activeScanCallback != null) {
-            try { activeBleScanner.stopScan(activeScanCallback); } catch (Exception ignored) {}
-        }
-        activeBleScanner = null;
-        activeScanCallback = null;
-    }
-
-    public List<BluetoothDevice> getPairedBluetoothDevices() {
-        List<BluetoothDevice> result = new ArrayList<>();
-        BluetoothManager bm = (BluetoothManager) context.getSystemService(Context.BLUETOOTH_SERVICE);
-        if (bm == null) return result;
-        BluetoothAdapter adapter = bm.getAdapter();
-        if (adapter == null || !adapter.isEnabled()) return result;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                && context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-            return result;
-        }
-        Set<BluetoothDevice> bonded = adapter.getBondedDevices();
-        if (bonded != null) result.addAll(bonded);
-        return result;
-    }
-
-    public void autoConnectBluetooth(String preferredAddress) {
-        if (isBluetoothConnected() || midiManager == null) return;
-        // Se o BLEMIDI / Sistema ja expos o dispositivo no MidiManager, usa ele sem abrir GATT duplicado
-        for (MidiDeviceInfo info : getSystemMidiDevices()) {
-            if (info.getType() != MidiDeviceInfo.TYPE_USB) {
-                connectSystemMidiDevice(info);
-                return;
-            }
-        }
-        List<BluetoothDevice> paired = getPairedBluetoothDevices();
-        if (paired.isEmpty()) return;
-        BluetoothDevice target = null;
-        if (preferredAddress != null) {
-            for (BluetoothDevice d : paired) if (preferredAddress.equals(d.getAddress())) { target = d; break; }
-        }
-        if (target != null) connectBluetoothDevice(target, false);
-    }
-
-    public void connectBluetoothDevice(BluetoothDevice device, boolean showUserFeedback) {
-        if (midiManager == null || device == null) return;
-        stopBleMidiScan();
-
-        // Verifica se o BLEMIDI ja registrou esse mesmo dispositivo no MidiManager para evitar conflito
-        final String devName = safeBleName(device);
-        for (MidiDeviceInfo info : getSystemMidiDevices()) {
-            if (info.getType() != MidiDeviceInfo.TYPE_USB) {
-                String sysName = getDeviceName(info);
-                if (sysName.equalsIgnoreCase(devName) || sysName.toLowerCase().contains("midivalve") || devName.toLowerCase().contains("midivalve")) {
-                    connectSystemMidiDevice(info);
-                    if (showUserFeedback) {
-                        notifyToast("Conectado via porta MIDI do sistema: " + sysName, "Connected via system MIDI port: " + sysName, false);
-                    }
-                    return;
-                }
-            }
-        }
-
-        midiManager.openBluetoothDevice(device, midiDev -> mainHandler.post(() -> {
-            if (midiDev == null) {
-                if (showUserFeedback) notifyToast("Não foi possível abrir " + devName + " como MIDI.", "Could not open " + devName + " as MIDI.", false);
-                return;
-            }
-            closeBluetoothMidi();
-            bluetoothMidiDevice = midiDev;
-            connectedBleName = devName;
-            MidiDeviceInfo info = midiDev.getInfo();
-            if (info.getOutputPortCount() > 0) bluetoothMidiOutputPort = midiDev.openOutputPort(0);
-            if (info.getInputPortCount() > 0) bluetoothMidiInputPort = midiDev.openInputPort(0);
-            if (bluetoothMidiOutputPort != null) {
-                bluetoothMidiReceiver = new MidiReceiver() {
-                    @Override
-                    public void onSend(byte[] message, int offset, int count, long timestamp) {
-                        byte[] received = new byte[count];
-                        System.arraycopy(message, offset, received, 0, count);
-                        handleIncomingMidiMessage(received);
-                    }
-                };
-                bluetoothMidiOutputPort.connect(bluetoothMidiReceiver);
-            }
-            notifyStatus();
-            if (showUserFeedback) notifyToast("MIDI Bluetooth conectado: " + devName, "Bluetooth MIDI connected: " + devName, false);
-        }), mainHandler);
-    }
-
-    public void closeBluetoothMidi() {
-        if (bluetoothMidiOutputPort != null) {
-            if (bluetoothMidiReceiver != null) { try { bluetoothMidiOutputPort.disconnect(bluetoothMidiReceiver); } catch (Exception ignored) {} }
-            try { bluetoothMidiOutputPort.close(); } catch (Exception ignored) {}
-            bluetoothMidiOutputPort = null;
-            bluetoothMidiReceiver = null;
-        }
-        if (bluetoothMidiInputPort != null) { try { bluetoothMidiInputPort.close(); } catch (Exception ignored) {} bluetoothMidiInputPort = null; }
-        if (bluetoothMidiDevice != null) { try { bluetoothMidiDevice.close(); } catch (Exception ignored) {} bluetoothMidiDevice = null; }
-        notifyStatus();
-    }
+    public void stopBleMidiScan() {}
+    public void closeBluetoothMidi() { closeMidiDevice(); refreshUsbDevices(); openUsbDeviceIfNeeded(); }
 
     public void sendUserScene(int sceneNumber) {
         if (sceneNumber < 1 || sceneNumber > 128) {
             notifyToast("Cena inválida no app: " + sceneNumber, "Invalid scene in app: " + sceneNumber, true);
             return;
         }
-        MidiInputPort port = getActiveInputPort();
-        if (port == null) {
+        if (midiInputPort == null) {
+            refreshUsbDevices();
             openUsbDeviceIfNeeded();
-            notifyToast("MIDI desconectado. Conecte o cabo USB ou o Bluetooth.", "MIDI disconnected. Connect USB cable or Bluetooth.", true);
+            notifyToast("MIDI desconectado. Verifique o BLEMIDI ou cabo USB.", "MIDI disconnected. Check BLEMIDI or USB cable.", true);
             return;
         }
         int program = sceneNumber - 1;
@@ -437,23 +255,24 @@ public class MidiService {
                 (byte) (0xC0 | ch), (byte) program
         };
         try {
-            port.send(messages, 0, messages.length);
-            String target = (systemMidiInputPort != null && selectedSystemDeviceInfo != null) ? getDeviceName(selectedSystemDeviceInfo) : connectedBleName;
+            midiInputPort.send(messages, 0, messages.length);
+            String target = selectedMidiDeviceInfo != null ? getDeviceName(selectedMidiDeviceInfo) : "MIDI";
             notifyToast("Enviado #" + sceneNumber + " [" + keyboardProfile.shortBadge + "] → " + target, "Sent #" + sceneNumber + " [" + keyboardProfile.shortBadge + "] → " + target, false);
         } catch (IOException e) {
-            closeUsbDevice();
+            closeMidiDevice();
             openUsbDeviceIfNeeded();
             notifyToast("Conexão MIDI caiu e está sendo reaberta.", "MIDI connection dropped and is reopening.", true);
         }
     }
 
     public void applyPreset(Models.Preset preset, PresetApplyListener listener) {
-        final MidiInputPort port = getActiveInputPort();
-        if (port == null) {
+        if (midiInputPort == null) {
+            refreshUsbDevices();
             openUsbDeviceIfNeeded();
             if (listener != null) listener.onPresetError("MIDI reconectando. Tente novamente em 1 segundo.", "MIDI reconnecting. Try again in 1 second.");
             return;
         }
+        final MidiInputPort port = midiInputPort;
         final boolean[] states = preset.partStates.clone();
         final String presetName = preset.name;
         final boolean useJunoSysEx = keyboardProfile.rolandJunoDSysEx;
@@ -462,7 +281,7 @@ public class MidiService {
             private int partIndex = 0;
             @Override
             public void run() {
-                if (getActiveInputPort() != port) {
+                if (midiInputPort != port) {
                     if (listener != null) listener.onPresetError("A conexão MIDI mudou durante o envio do preset.", "MIDI connection changed while sending preset.");
                     return;
                 }
@@ -495,13 +314,13 @@ public class MidiService {
 
     public void requestCurrentScene(SceneReadListener listener) {
         if (!keyboardProfile.rolandJunoDSysEx) {
-            if (listener != null) listener.onSceneReadError("Leitura automática disponível apenas para o perfil JUNO-D / XPS-60.", "Auto-read is available only for JUNO-D / XPS-60.");
+            if (listener != null) listener.onSceneReadError("Leitura automática disponível apenas para JUNO-D / XPS-60.", "Auto-read available only for JUNO-D / XPS-60.");
             return;
         }
-        MidiInputPort port = getActiveInputPort();
-        if (port == null) {
+        if (midiInputPort == null) {
+            refreshUsbDevices();
             openUsbDeviceIfNeeded();
-            if (listener != null) listener.onSceneReadError("Conecte o cabo USB-MIDI ou o Bluetooth antes de ler a Scene.", "Connect USB-MIDI cable or Bluetooth before reading Scene.");
+            if (listener != null) listener.onSceneReadError("Conecte via BLEMIDI ou cabo USB antes de ler a Scene.", "Connect via BLEMIDI or USB cable before reading Scene.");
             return;
         }
         cancelSceneRead();
@@ -516,19 +335,18 @@ public class MidiService {
         mainHandler.postDelayed(sceneNameTimeout, 2500L);
         byte[] request = buildRolandRq1(0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, SCENE_NAME_LENGTH);
         try {
-            port.send(request, 0, request.length);
+            midiInputPort.send(request, 0, request.length);
             notifyToast("Lendo Scene atual do teclado...", "Reading current Scene from keyboard...", false);
         } catch (IOException e) {
             cancelSceneRead();
-            closeUsbDevice();
+            closeMidiDevice();
             openUsbDeviceIfNeeded();
             if (listener != null) listener.onSceneReadError("Falha ao consultar o teclado. Conexão MIDI reaberta.", "Failed to query keyboard. MIDI connection reopened.");
         }
     }
 
     private void requestCurrentSceneMidi() {
-        MidiInputPort port = getActiveInputPort();
-        if (port == null) {
+        if (midiInputPort == null) {
             if (activeSceneReadListener != null) activeSceneReadListener.onSceneReadError("A conexão MIDI foi perdida durante a leitura.", "MIDI connection lost while reading.");
             return;
         }
@@ -540,7 +358,7 @@ public class MidiService {
         };
         mainHandler.postDelayed(sceneMidiTimeout, 2500L);
         byte[] request = buildRolandRq1(0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03);
-        try { port.send(request, 0, request.length); } catch (IOException e) {
+        try { midiInputPort.send(request, 0, request.length); } catch (IOException e) {
             cancelSceneRead();
             if (activeSceneReadListener != null) activeSceneReadListener.onSceneReadError("Falha ao ler o MIDI da Scene.", "Failed to read Scene MIDI.");
         }
@@ -641,12 +459,5 @@ public class MidiService {
         if (info == null) return "Unknown";
         String name = info.getProperties().getString(MidiDeviceInfo.PROPERTY_NAME);
         return (name == null || name.trim().isEmpty()) ? ("MIDI #" + info.getId()) : name;
-    }
-
-    public String safeBleName(BluetoothDevice device) {
-        try {
-            String n = device.getName();
-            return (n == null || n.trim().isEmpty()) ? device.getAddress() : n;
-        } catch (SecurityException e) { return device.getAddress(); }
     }
 }
