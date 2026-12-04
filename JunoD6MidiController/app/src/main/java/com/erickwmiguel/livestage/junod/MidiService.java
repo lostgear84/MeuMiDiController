@@ -184,31 +184,30 @@ public class MidiService {
 
     public void refreshUsbDevices() {
         if (midiManager == null) return;
-
         MidiDeviceInfo[] devices = midiManager.getDevices();
-        MidiDeviceInfo foundUsb = null;
-
+        MidiDeviceInfo best = null;
         if (devices != null) {
             for (MidiDeviceInfo info : devices) {
-                if (info.getType() == MidiDeviceInfo.TYPE_USB) {
-                    foundUsb = info;
+                if (info.getInputPortCount() == 0 && info.getOutputPortCount() == 0) continue;
+                String n = String.valueOf(info.getProperties().getString(MidiDeviceInfo.PROPERTY_NAME)).toLowerCase();
+                if (n.contains("scope") || n.contains("mobileer")) continue;
+                if (info.getType() == MidiDeviceInfo.TYPE_USB || info.getType() == MidiDeviceInfo.TYPE_BLUETOOTH) {
+                    best = info;
                     break;
                 }
+                if (best == null && info.getInputPortCount() > 0 && info.getOutputPortCount() > 0) best = info;
             }
         }
-
-        if (foundUsb == null) {
+        if (best == null) {
             closeUsbDevice();
             selectedUsbDeviceInfo = null;
             notifyStatus();
             return;
         }
-
-        if (selectedUsbDeviceInfo != null && selectedUsbDeviceInfo.getId() != foundUsb.getId()) {
+        if (selectedUsbDeviceInfo != null && selectedUsbDeviceInfo.getId() != best.getId()) {
             closeUsbDevice();
         }
-
-        selectedUsbDeviceInfo = foundUsb;
+        selectedUsbDeviceInfo = best;
         notifyStatus();
     }
 
